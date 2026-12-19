@@ -48,7 +48,7 @@ I used AI heavily to move fast on a weekend take-home — most of the initial bo
 - **Budget & concurrency logic:** Verified `reserveBudgetTx`, `settleSuccessTx`, `settleFailureTx`, and `sweepStaleReservationsTx` in `src/db.js` use integer micro-dollars (no floats) and synchronous `BEGIN IMMEDIATE` transactions, and verified them both locally (`npm test`, 9/9 passing) and live on Fly.io.
 - **Live verification on production (`https://minimal-llm-gateway.fly.dev`):**
   - `./scripts/smoke-test.sh` → **6/6 PASS** (`GET /health`, create key, real Groq `openai/gpt-oss-20b` completion with 93 tokens / `₹0.0016` at `₹84/USD`, invalid key `401`, over-budget `402`, `GET /admin/usage?key_id=...`).
-  - `node scripts/concurrency-live.js` → fired 8 parallel requests against a key funded for ~2 requests (`₹0.2375`); got **2 × `200`, 6 × `402`**, `spent = ₹0.0089`, `reserved = ₹0`.
+  - `node scripts/concurrency-live.js` → fired 8 parallel requests against a key funded for ~2 requests (`₹0.2375`); got **2 × `200`, 6 × `402`**, `spent = ₹0.0089`, `reserved = ₹0`. A later re-run after the final deploy gave 3 × 200 and 5 × 402, with spend far below the budget and reserved = 0. One early request settled and refunded its unused reservation before the last ones arrived, so the exact split depends on timing; the invariant (spent <= budget, reserved returns to 0) held in both runs.
   - Restarted the Fly machine (`fly apps restart minimal-llm-gateway`) and verified previously created keys persisted from `/data/gateway.db`.
   - Confirmed `GET /health` reports both `groq:openai/gpt-oss-20b` and `gemini:gemini-2.5-flash`.
 
