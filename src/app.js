@@ -156,6 +156,19 @@ export function createApp({ config, store, logger }) {
   }
 
   // ---- Public / Ops ----
+  app.get('/', (_req, res) => {
+    res.json({
+      service: 'minimal-llm-gateway',
+      status: 'ok',
+      endpoints: {
+        health: 'GET /health',
+        chat_completions: 'POST /v1/chat/completions (Authorization: Bearer gw_...)',
+        self_usage: 'GET /v1/usage (Authorization: Bearer gw_...)',
+        admin: '/admin/keys, /admin/usage?key_id=<id> (X-Admin-Key)',
+      },
+    });
+  });
+
   app.get('/health', (_req, res) => {
     try {
       store.ping();
