@@ -6,12 +6,18 @@
  * Note: Prices change over time — these are conservative snapshots for estimation/accounting.
  */
 export const MODEL_PRICING = {
-  // Groq
+  // Groq (active on console.groq.com as of Dec 2026)
+  'openai/gpt-oss-20b': { inputMicrosPer1M: 170_000, outputMicrosPer1M: 360_000 },
+  'openai/gpt-oss-120b': { inputMicrosPer1M: 330_000, outputMicrosPer1M: 710_000 },
+  // Groq (legacy / kept for compatibility)
   'llama-3.1-8b-instant': { inputMicrosPer1M: 50_000, outputMicrosPer1M: 80_000 },
   'llama-3.3-70b-versatile': { inputMicrosPer1M: 590_000, outputMicrosPer1M: 790_000 },
   'mixtral-8x7b-32768': { inputMicrosPer1M: 240_000, outputMicrosPer1M: 240_000 },
 
-  // Gemini
+  // Gemini (active as of Dec 2026)
+  'gemini-2.5-flash': { inputMicrosPer1M: 300_000, outputMicrosPer1M: 2_500_000 },
+  'gemini-2.5-flash-lite': { inputMicrosPer1M: 100_000, outputMicrosPer1M: 400_000 },
+  // Gemini (legacy / kept for compatibility)
   'gemini-2.0-flash': { inputMicrosPer1M: 100_000, outputMicrosPer1M: 400_000 },
   'gemini-2.0-flash-lite': { inputMicrosPer1M: 75_000, outputMicrosPer1M: 300_000 },
   'gemini-1.5-flash': { inputMicrosPer1M: 75_000, outputMicrosPer1M: 300_000 },

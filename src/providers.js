@@ -1,6 +1,8 @@
 import { estimatePromptTokens } from './pricing.js';
 
 const MODEL_OWNER_PREFIXES = [
+  { prefix: 'openai/', provider: 'groq' },
+  { prefix: 'qwen/', provider: 'groq' },
   { prefix: 'llama-', provider: 'groq' },
   { prefix: 'mixtral-', provider: 'groq' },
   { prefix: 'gemma2-', provider: 'groq' },

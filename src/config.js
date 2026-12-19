@@ -57,8 +57,8 @@ export function loadConfig(env = process.env) {
     maxAllowedTokens: parsePositiveInt(env.MAX_ALLOWED_TOKENS, 4096, 'MAX_ALLOWED_TOKENS'),
     maxRequestBodyBytes: parsePositiveInt(env.MAX_REQUEST_BODY_BYTES, 262144, 'MAX_REQUEST_BODY_BYTES'),
     router: {
-      cheapModel: (env.ROUTER_CHEAP_MODEL || 'llama-3.1-8b-instant').trim(),
-      capableModel: (env.ROUTER_CAPABLE_MODEL || 'llama-3.3-70b-versatile').trim(),
+      cheapModel: (env.ROUTER_CHEAP_MODEL || 'openai/gpt-oss-20b').trim(),
+      capableModel: (env.ROUTER_CAPABLE_MODEL || 'openai/gpt-oss-120b').trim(),
       longPromptChars: parsePositiveInt(
         env.ROUTER_LONG_PROMPT_CHARS,
         1500,
@@ -75,7 +75,7 @@ export function loadConfig(env = process.env) {
         name: 'groq',
         apiKey: (env.GROQ_API_KEY || '').trim(),
         baseUrl: (env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
-        defaultModel: env.GROQ_DEFAULT_MODEL || 'llama-3.1-8b-instant',
+        defaultModel: env.GROQ_DEFAULT_MODEL || 'openai/gpt-oss-20b',
       },
       gemini: {
         name: 'gemini',
@@ -83,7 +83,7 @@ export function loadConfig(env = process.env) {
         baseUrl: (
           env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai'
         ).replace(/\/+$/, ''),
-        defaultModel: env.GEMINI_DEFAULT_MODEL || 'gemini-2.0-flash',
+        defaultModel: env.GEMINI_DEFAULT_MODEL || 'gemini-2.5-flash',
       },
       openai: {
         name: 'openai',

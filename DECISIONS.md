@@ -1,7 +1,7 @@
 # Architectural Decisions (`DECISIONS.md`)
 
-> Deployed URL: `[TODO: add after deploy]`
-> Example curl: see `README.md` (replace `BASE_URL` with deployed URL)
+> Deployed URL: `https://minimal-llm-gateway.fly.dev`
+> Example curl: see `README.md` (replace `BASE_URL` with `https://minimal-llm-gateway.fly.dev`)
 
 ## What I Built
 
@@ -153,7 +153,7 @@ The **mock provider** is disabled by default (`ENABLE_MOCK_FALLBACK=false`) so p
 
 ## Router (Stretch)
 
-When a caller sends `"model": "auto"` (or omits `model`), `src/router.js` (`route(body, options)`) picks between `ROUTER_CHEAP_MODEL` (default `llama-3.1-8b-instant`) and `ROUTER_CAPABLE_MODEL` (default `llama-3.3-70b-versatile`) **before** budget reservation so the reservation estimate uses the routed model's price. If the caller passes any explicit model name, routing is skipped completely.
+When a caller sends `"model": "auto"` (or omits `model`), `src/router.js` (`route(body, options)`) picks between `ROUTER_CHEAP_MODEL` (default `openai/gpt-oss-20b`) and `ROUTER_CAPABLE_MODEL` (default `openai/gpt-oss-120b`) **before** budget reservation so the reservation estimate uses the routed model's price. If the caller passes any explicit model name, routing is skipped completely.
 
 **Policy (`rules-v1`)** — escalates to the capable model if **any** rule fires:
 - `max_tokens > ROUTER_MAX_TOKENS_CHEAP` (default `300`)
@@ -164,7 +164,7 @@ When a caller sends `"model": "auto"` (or omits `model`), `src/router.js` (`rout
 - Prompt contains reasoning/coding keywords (`step by step`, `analyze`, `prove`, `debug`, `refactor`, `explain why`)
 - Otherwise → cheap model (`reason: "short simple prompt"`).
 
-Cross-provider fallback still works unchanged: if Groq fails after routing to `llama-*`, `resolveModelForProvider` remaps cleanly to the fallback provider's default model (e.g., `gemini-2.0-flash`).
+Cross-provider fallback still works unchanged: if Groq fails after routing to `openai/*`, `resolveModelForProvider` remaps cleanly to the fallback provider's default model (e.g., `gemini-2.5-flash`).
 
 **Why rules over a classifier model**:
 - **Zero cost & zero added latency**: Pure in-process string/number checks take microseconds; an LLM or local classifier call adds network/compute overhead and its own failure mode on every request.

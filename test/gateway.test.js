@@ -74,6 +74,8 @@ async function setupGateway({
     GROQ_API_KEY: groqKey,
     GROQ_BASE_URL: groqBaseUrl,
     GROQ_DEFAULT_MODEL: 'llama-3.1-8b-instant',
+    ROUTER_CHEAP_MODEL: 'llama-3.1-8b-instant',
+    ROUTER_CAPABLE_MODEL: 'llama-3.3-70b-versatile',
     GEMINI_API_KEY: geminiKey,
     GEMINI_BASE_URL: geminiBaseUrl,
     GEMINI_DEFAULT_MODEL: 'gemini-2.0-flash',
@@ -649,18 +651,18 @@ test('router: routes auto requests by rules, skips explicit models, tracks savin
     role: i % 2 === 0 ? 'user' : 'assistant',
     content: 'ok',
   }));
-  assert.equal(route({ messages: manyMsgs }).model, 'llama-3.3-70b-versatile');
+  assert.equal(route({ messages: manyMsgs }).model, 'openai/gpt-oss-120b');
   assert.equal(
     route({ messages: [{ role: 'system', content: 's'.repeat(501) }, { role: 'user', content: 'hi' }] }).model,
-    'llama-3.3-70b-versatile'
+    'openai/gpt-oss-120b'
   );
   assert.equal(
     route({ messages: [{ role: 'user', content: 'Please analyze this carefully' }] }).model,
-    'llama-3.3-70b-versatile'
+    'openai/gpt-oss-120b'
   );
   assert.equal(
     route({ messages: [{ role: 'user', content: 'hi' }], max_tokens: 100 }).model,
-    'llama-3.1-8b-instant'
+    'openai/gpt-oss-20b'
   );
 
   const seenModels = [];

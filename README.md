@@ -42,8 +42,8 @@ npm test
 | `GROQ_API_KEY` / `GEMINI_API_KEY` / `OPENAI_API_KEY` | *(empty)* | Real provider credentials (server-side only) |
 | `ENABLE_MOCK_FALLBACK` | `false` | Opt-in mock fallback (keep `false` in production) |
 | `USD_TO_INR` | `84` | Display conversion rate for INR values in usage responses |
-| `ROUTER_CHEAP_MODEL` | `llama-3.1-8b-instant` | Model used by `"model": "auto"` for short simple prompts |
-| `ROUTER_CAPABLE_MODEL` | `llama-3.3-70b-versatile` | Model used by `"model": "auto"` for complex/long prompts |
+| `ROUTER_CHEAP_MODEL` | `openai/gpt-oss-20b` | Model used by `"model": "auto"` for short simple prompts |
+| `ROUTER_CAPABLE_MODEL` | `openai/gpt-oss-120b` | Model used by `"model": "auto"` for complex/long prompts |
 | `ROUTER_LONG_PROMPT_CHARS` | `1500` | Total prompt character threshold to escalate to capable model |
 | `ROUTER_MAX_TOKENS_CHEAP` | `300` | `max_tokens` threshold to escalate to capable model |
 
@@ -131,7 +131,7 @@ SQLite requires a **single machine** with a **persistent volume** so virtual key
 fly launch --no-deploy
 
 # 2. Create the 1 GB persistent volume in the same region as primary_region in fly.toml
-fly volumes create gateway_data --region bom --size 1
+fly volumes create gateway_data --region sin --size 1
 
 # 3. Set secrets (server-side only — never committed to git)
 fly secrets set \

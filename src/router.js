@@ -19,8 +19,8 @@ function extractText(content) {
 }
 
 export function route(body, options = {}) {
-  const cheapModel = options.cheapModel || 'llama-3.1-8b-instant';
-  const capableModel = options.capableModel || 'llama-3.3-70b-versatile';
+  const cheapModel = options.cheapModel || 'openai/gpt-oss-20b';
+  const capableModel = options.capableModel || 'openai/gpt-oss-120b';
   const longPromptChars =
     options.longPromptChars !== undefined ? options.longPromptChars : 1500;
   const maxTokensCheap =
