@@ -1,0 +1,34 @@
+# WARNING: Render's free tier has an EPHEMERAL filesystem — SQLite data (virtual keys & usage logs)
+# resets on every restart or redeploy. For persistent storage on SQLite without paying for a disk,
+# Fly.io with a mounted volume (see fly.toml and README.md) is the recommended deployment.
+services:
+  - type: web
+    name: minimal-llm-gateway
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_API_KEY
+        generateValue: true
+      - key: DB_PATH
+        value: /app/data/gateway.db
+      - key: PROVIDER_ORDER
+        value: groq,gemini
+      - key: PROVIDER_TIMEOUT_MS
+        value: "15000"
+      - key: PROVIDER_MAX_RETRIES
+        value: "1"
+      - key: RESERVATION_TTL_SECONDS
+        value: "120"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ENABLE_MOCK_FALLBACK
+        value: "false"
+      - key: USD_TO_INR
+        value: "84"

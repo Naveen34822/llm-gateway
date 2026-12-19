@@ -1,0 +1,20 @@
+{
+  "name": "minimal-llm-gateway",
+  "version": "1.0.0",
+  "description": "Minimal production-minded LLM gateway with virtual keys, atomic per-key budgets, usage logging, and provider fallback.",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/gateway.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.8.1",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}

@@ -1,0 +1,47 @@
+# Fly.io config for Minimal LLM Gateway
+# SQLite requires a SINGLE instance — keep min/max machines at 1 and do NOT autoscale.
+# Replace `app` with your own unique Fly app name during `fly launch --no-deploy`.
+
+app = "minimal-llm-gateway"
+primary_region = "bom"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "8080"
+  DB_PATH = "/data/gateway.db"
+  PROVIDER_ORDER = "groq,gemini"
+  PROVIDER_TIMEOUT_MS = "15000"
+  PROVIDER_MAX_RETRIES = "1"
+  RESERVATION_TTL_SECONDS = "120"
+  ENABLE_MOCK_FALLBACK = "false"
+  USD_TO_INR = "84"
+
+# Persistent volume for SQLite (WAL mode) so virtual keys and usage logs survive redeploys.
+# Create before first deploy: fly volumes create gateway_data --region bom --size 1
+[[mounts]]
+  source = "gateway_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Keep the single machine warm so the first request after idle isn't slow.
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  # Enforce single-machine SQLite safety (never scale past 1).
+  [http_service.concurrency]
+    type = "requests"
+    hard_limit = 50
+    soft_limit = 25
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/health"

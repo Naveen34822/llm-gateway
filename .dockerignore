@@ -1,0 +1,14 @@
+node_modules
+data
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+test
+.git
+.gitignore
+README.md
+DECISIONS.md
+AI-LOG.md
