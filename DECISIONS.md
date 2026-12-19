@@ -17,31 +17,35 @@ Client (virtual key: gw_...)
   ▼  POST /v1/chat/completions
 [1] Express Middleware (src/app.js)
   │   • Assign X-Request-Id, start latency timer, enforce JSON body size limit
-  │   • Extract Bearer token, validate messages/max_tokens, reject stream: true (400)
+  │   • Extract Bearer token, validate messages/max_tokens/temperature, reject stream: true (400)
   ▼
-[2] Pre-flight Cost Estimate (src/pricing.js)
+[2] Rule-Based Router (src/router.js, only when model === "auto")
+  │   • Picks cheap (openai/gpt-oss-20b) or capable (openai/gpt-oss-120b) before cost estimate
+  │   • Explicit model names bypass routing completely
+  ▼
+[3] Pre-flight Cost Estimate (src/pricing.js)
   │   • Pick eligible providers from PROVIDER_ORDER (skipping unconfigured ones)
   │   • Compute worst-case reserveMicros across eligible providers (char/4 * 1.1 + max_tokens)
   ▼
-[3] Phase 1 — Atomic Auth & Budget Reserve (src/db.js, BEGIN IMMEDIATE)
+[4] Phase 1 — Atomic Auth & Budget Reserve (src/db.js, BEGIN IMMEDIATE)
   │   • SHA-256 hash virtual key -> look up row in api_keys
   │   • Missing -> 401 | Disabled -> 403
   │   • spent_micros + reserved_micros + reserveMicros > budget_micros -> 402 (upstream NEVER called)
   │   • Otherwise: INSERT reservations (id, key_id, reserved_micros, created_at), reserved_micros += reserveMicros, COMMIT
   ▼
-[4] Upstream Call w/ Retry & Fallback (src/providers.js)
-  │   • Per-provider AbortController timeout (default 15s)
+[5] Upstream Call w/ Retry & Fallback (src/providers.js)
+  │   • Per-provider AbortController timeout (default 15s, covers both fetch and body read)
   │   • 400/422 -> fail fast (no retry, no fallback)
   │   • 401/403/429 -> immediate fallback to next provider (no retry on same provider)
   │   • 5xx/timeout/network -> retry once w/ exponential backoff + jitter, then fall back
-  │   • Automatically remaps model name when crossing provider boundaries (e.g. llama-* -> gemini-2.0-flash)
+  │   • Automatically remaps model name when crossing provider boundaries (e.g. openai/* -> gemini-2.5-flash)
   ▼
-[5] Phase 2 — Atomic Settlement & Sync Usage Log (src/db.js, BEGIN IMMEDIATE)
+[6] Phase 2 — Atomic Settlement & Sync Usage Log (src/db.js, BEGIN IMMEDIATE)
   │   • Delete row from reservations; subtract reserved_micros ONLY if deleted (prevents double-release after TTL sweep)
   │   • On success: spent_micros += actualMicros, INSERT usage_logs (status='ok')
   │   • On failure: INSERT usage_logs (cost=0, status='error'|'timeout')
   ▼
-[6] HTTP Response
+[7] HTTP Response
       • 200: OpenAI-compatible JSON + X-Gateway-Provider / X-Gateway-Model / X-Gateway-Fallback / X-Gateway-Cost-Usd
       • Failure: sanitized 400 / 502 / 504 JSON (never leaks provider keys or raw stack traces)
 
@@ -69,7 +73,7 @@ Background (src/server.js):
 ### 3. Budgeting Unit: Integer USD Micro-Dollars (with INR Display)
 - **Options considered**: Request count cap; raw token cap; float USD/INR; integer USD micro-dollars (`1 USD = 1,000,000 micro-dollars`).
 - **Picked**: Integer USD micro-dollars internally, converted to USD and INR (`USD_TO_INR` env var) only at serialization time.
-- **Why**: Request counts ignore prompt size (a 10-token ping and a 4,000-token essay cost wildly differently). Raw token caps ignore model pricing differences (a GPT-4o token costs ~50x a Llama 3.1 8B token). Floating-point dollars accumulate IEEE-754 rounding errors over thousands of micro-charges. Integer micro-dollars make cost accounting exact, and rounding `Math.ceil` ensures we don't systematically undercharge.
+- **Why**: Request counts ignore prompt size (a 10-token ping and a 4,000-token essay cost wildly differently). Raw token caps ignore model pricing differences (a GPT-4o token costs ~15–28x an `openai/gpt-oss-20b` token). Floating-point dollars accumulate IEEE-754 rounding errors over thousands of micro-charges. Integer micro-dollars make cost accounting exact, and rounding `Math.ceil` ensures we don't systematically undercharge.
 - **Tradeoff accepted**: Static pricing table in `src/pricing.js` drifts whenever providers change prices; an unknown model falls back to a conservative default rate (`₹42 / ₹126` per 1M tokens at `USD_TO_INR=84`) rather than silently charging `₹0`.
 
 ### 4. Synchronous Usage Logging (Inside the Settlement Transaction)
@@ -161,7 +165,7 @@ When a caller sends `"model": "auto"` (or omits `model`), `src/router.js` (`rout
 - System prompt longer than 500 characters
 - Total prompt characters `> ROUTER_LONG_PROMPT_CHARS` (default `1500`)
 - Prompt contains a code fence (```` ``` ````)
-- Prompt contains reasoning/coding keywords (`step by step`, `analyze`, `prove`, `debug`, `refactor`, `explain why`)
+- Prompt contains reasoning/coding keywords (`step by step`, `analyze` / `analyse`, `prove`, `debug`, `refactor`, `explain why`)
 - Otherwise → cheap model (`reason: "short simple prompt"`).
 
 Cross-provider fallback still works unchanged: if Groq fails after routing to `openai/*`, `resolveModelForProvider` remaps cleanly to the fallback provider's default model (e.g., `gemini-2.5-flash`).
@@ -171,7 +175,8 @@ Cross-provider fallback still works unchanged: if Groq fails after routing to `o
 - **Deterministic & explainable**: Every decision produces a concrete `route_reason` logged in `usage_logs` and echoed in `X-Gateway-Route-Reason` / `X-Gateway-Routed-Model` headers. Easy to audit and debug without inspecting opaque probability scores.
 
 **How savings are measured**:
-- For every routed request, `usage_logs` stores `requested_model`, `route_reason`, and `baseline_cost_micros` (what the **exact same `prompt_tokens` and `completion_tokens`** would have cost on `ROUTER_CAPABLE_MODEL`).
+- For every routed request served by the first-choice provider, `usage_logs` stores `requested_model`, `route_reason`, and `baseline_cost_micros` (what the **exact same `prompt_tokens` and `completion_tokens`** would have cost on `ROUTER_CAPABLE_MODEL`).
+- *Caveat:* Estimated savings are only computed for routed requests served by the first-choice provider without fallback and not on `mock`; fallback and mock rows store `baseline_cost_micros = NULL` and are excluded from `estimated_savings_micros`.
 - `GET /admin/usage?key_id=...` reports `routed_requests`, `cheap_count`, `capable_count`, and `estimated_savings_micros` (plus USD and INR equivalents), computed as `sum(baseline_cost_micros - cost_micros)` over succeeded routed requests.
 
 **What it gets wrong**:
@@ -196,6 +201,12 @@ Cross-provider fallback still works unchanged: if Groq fails after routing to `o
 ---
 
 ## Where It Breaks & What I'd Do With One More Week
+
+### Known limitations
+- Token estimator (`chars / 4 * 1.1`) can under-reserve for token-dense input (e.g., emojis, non-Latin text, or dense code): one request may slightly overshoot the cap, and later requests get `402`.
+- Router keyword regex uses word boundaries and misses inflections/hyphenated forms like `"debugging"` and `"step-by-step"`.
+- When only a single provider is configured and it returns `429`, the gateway surfaces `502` (`all_providers_failed`) instead of `429`.
+- SQLite is single-instance only (its write lock is process/file-local, so horizontal scaling is not supported).
 
 ### Where it breaks
 1. **Single instance only**: SQLite's write lock is process/file-local, so horizontal scaling across 2+ machines breaks shared budgets and risks `SQLITE_BUSY` or split state.

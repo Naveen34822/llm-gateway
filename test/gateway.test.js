@@ -810,3 +810,105 @@ test('router: routes auto requests by rules, skips explicit models, tracks savin
     await groq.close();
   }
 });
+
+test('aborts stalled response body after 200 headers, falls back, and releases reservation', async () => {
+  let groqHits = 0;
+  let geminiHits = 0;
+  const groq = await startHttpServer((_req, res) => {
+    groqHits += 1;
+    // Send 200 headers and partial JSON body, then stall without ending the response.
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.write('{"id":"stalled"');
+    const hold = setTimeout(() => {
+      if (!res.writableEnded) res.end();
+    }, 800);
+    res.on('close', () => clearTimeout(hold));
+  });
+
+  const gemini = await startHttpServer((_req, res) => {
+    geminiHits += 1;
+    jsonResponse(res, 200, {
+      id: 'chatcmpl_body_fallback',
+      model: 'gemini-2.0-flash',
+      choices: [{ index: 0, message: { role: 'assistant', content: 'Recovered!' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
+    });
+  });
+
+  const gw = await setupGateway({
+    groqBaseUrl: groq.url,
+    geminiBaseUrl: gemini.url,
+    timeoutMs: 80,
+    maxRetries: 0,
+  });
+
+  try {
+    const key = await createVirtualKey(gw.baseUrl, { name: 'stalled-body', budget_usd: 1.0 });
+
+    const res = await fetch(`${gw.baseUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key.key}` },
+      body: JSON.stringify({ model: 'auto', messages: [{ role: 'user', content: 'hi' }], max_tokens: 50 }),
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(groqHits, 1);
+    assert.equal(geminiHits, 1);
+    assert.equal(res.headers.get('x-gateway-provider'), 'gemini');
+    assert.equal(res.headers.get('x-gateway-fallback'), 'true');
+
+    const usage = await fetch(`${gw.baseUrl}/admin/usage?key_id=${encodeURIComponent(key.id)}`, {
+      headers: { 'X-Admin-Key': 'test-admin-secret' },
+    }).then((r) => r.json());
+    assert.equal(usage.totals.reserved_micros, 0);
+    assert.equal(usage.totals.fallback_requests, 1);
+  } finally {
+    await gw.close();
+    await groq.close();
+    await gemini.close();
+  }
+});
+
+test('routed request served via fallback does not record negative or fake savings', async () => {
+  const groq = await startHttpServer((_req, res) => {
+    jsonResponse(res, 429, { error: { message: 'Rate limited' } });
+  });
+  const gemini = await startHttpServer((_req, res) => {
+    jsonResponse(res, 200, {
+      id: 'chatcmpl_gem_fb',
+      model: 'gemini-2.5-flash', // Much pricier than capable Groq model — would go negative without guard
+      choices: [{ index: 0, message: { role: 'assistant', content: 'fallback ok' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 100, completion_tokens: 200, total_tokens: 300 },
+    });
+  });
+
+  const gw = await setupGateway({
+    groqBaseUrl: groq.url,
+    geminiBaseUrl: gemini.url,
+    maxRetries: 0,
+  });
+
+  try {
+    const key = await createVirtualKey(gw.baseUrl, { name: 'fb-savings', budget_usd: 1.0 });
+
+    const res = await fetch(`${gw.baseUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key.key}` },
+      body: JSON.stringify({ model: 'auto', messages: [{ role: 'user', content: 'hi' }], max_tokens: 50 }),
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('x-gateway-fallback'), 'true');
+
+    const usage = await fetch(`${gw.baseUrl}/admin/usage?key_id=${encodeURIComponent(key.id)}`, {
+      headers: { 'X-Admin-Key': 'test-admin-secret' },
+    }).then((r) => r.json());
+    assert.equal(usage.totals.routed_requests, 1);
+    assert.equal(usage.totals.estimated_savings_micros, 0);
+    assert.equal(usage.recent_requests[0].baseline_cost_micros, null);
+  } finally {
+    await gw.close();
+    await groq.close();
+    await gemini.close();
+  }
+});

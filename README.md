@@ -53,6 +53,7 @@ See [.env.example](./.env.example) for all options.
 
 | Method & Path | Auth | Purpose |
 | --- | --- | --- |
+| `GET /` | None | Service info and endpoint summary JSON |
 | `GET /health` | None | Health check, DB ping, active provider names |
 | `POST /admin/keys` | `X-Admin-Key` | Issue a new virtual key (`name`, `budget_usd`) |
 | `GET /admin/keys` | `X-Admin-Key` | List all keys with budget/spent/reserved/remaining (never returns raw key or hash) |
@@ -95,11 +96,11 @@ curl -i -X POST "$BASE_URL/v1/chat/completions" \
 
 # Response includes headers:
 #   X-Gateway-Provider: groq
-#   X-Gateway-Model: llama-3.1-8b-instant
+#   X-Gateway-Model: openai/gpt-oss-20b
 #   X-Gateway-Fallback: false
 #   X-Gateway-Cost-Usd: 0.000012
-#   X-Gateway-Routed-Model: llama-3.1-8b-instant  (when model is "auto")
-#   X-Gateway-Route-Reason: short simple prompt   (when model is "auto")
+#   X-Gateway-Routed-Model: openai/gpt-oss-20b  (when model is "auto")
+#   X-Gateway-Route-Reason: short simple prompt (when model is "auto")
 #   X-Request-Id: req_...
 
 # 3b. Auto-routed complex prompt (escalates to capable model)
@@ -111,7 +112,7 @@ curl -i -X POST "$BASE_URL/v1/chat/completions" \
     "messages": [{"role": "user", "content": "Analyze step by step why SQLite BEGIN IMMEDIATE prevents race conditions."}],
     "max_tokens": 250
   }'
-# Response headers include X-Gateway-Routed-Model: llama-3.3-70b-versatile and X-Gateway-Route-Reason: keyword: analyze
+# Response headers include X-Gateway-Routed-Model: openai/gpt-oss-120b and X-Gateway-Route-Reason: keyword: analyze
 
 # 4. Check how much the key has spent (admin uses non-secret key_id, never raw key in URL)
 curl -s "$BASE_URL/admin/usage?key_id=$KEY_ID" \

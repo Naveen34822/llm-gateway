@@ -141,43 +141,55 @@ async function callOpenAiCompatible({ provider, model, payload, timeoutMs }) {
   };
 
   let res;
-  try {
-    res = await fetch(`${provider.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${provider.apiKey}`,
-      },
-      body: JSON.stringify(requestBody),
-      signal: controller.signal,
-    });
-  } catch (err) {
-    if (err?.name === 'AbortError') {
-      throw new ProviderError(`Provider "${provider.name}" timed out after ${timeoutMs}ms`, {
-        provider: provider.name,
-        status: 504,
-        code: 'provider_timeout',
-        retryable: true,
-        fallbackable: true,
-        isTimeout: true,
-      });
-    }
-    throw new ProviderError(`Network error calling provider "${provider.name}"`, {
-      provider: provider.name,
-      status: 502,
-      code: 'provider_network_error',
-      retryable: true,
-      fallbackable: true,
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-
   let data = null;
   try {
-    data = await res.json();
-  } catch {
-    data = null;
+    try {
+      res = await fetch(`${provider.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${provider.apiKey}`,
+        },
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw new ProviderError(`Provider "${provider.name}" timed out after ${timeoutMs}ms`, {
+          provider: provider.name,
+          status: 504,
+          code: 'provider_timeout',
+          retryable: true,
+          fallbackable: true,
+          isTimeout: true,
+        });
+      }
+      throw new ProviderError(`Network error calling provider "${provider.name}"`, {
+        provider: provider.name,
+        status: 502,
+        code: 'provider_network_error',
+        retryable: true,
+        fallbackable: true,
+      });
+    }
+
+    try {
+      data = await res.json();
+    } catch (err) {
+      if (err?.name === 'AbortError' || controller.signal.aborted) {
+        throw new ProviderError(`Provider "${provider.name}" timed out after ${timeoutMs}ms`, {
+          provider: provider.name,
+          status: 504,
+          code: 'provider_timeout',
+          retryable: true,
+          fallbackable: true,
+          isTimeout: true,
+        });
+      }
+      data = null;
+    }
+  } finally {
+    clearTimeout(timer);
   }
 
   if (!res.ok) {

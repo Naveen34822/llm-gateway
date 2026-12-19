@@ -433,9 +433,10 @@ export function createApp({ config, store, logger }) {
       const completionTokens = result.body.usage.completion_tokens;
       const totalTokens = result.body.usage.total_tokens;
       const actualMicros = calculateCostMicros(result.model, promptTokens, completionTokens);
-      const baselineCostMicros = routeReason
-        ? calculateCostMicros(config.router.capableModel, promptTokens, completionTokens)
-        : null;
+      const baselineCostMicros =
+        routeReason && !result.fallbackUsed && result.provider !== 'mock'
+          ? calculateCostMicros(config.router.capableModel, promptTokens, completionTokens)
+          : null;
 
       // Phase 3a: Atomic settlement — release reservation, charge actual cost, log synchronously.
       store.settleSuccess({
