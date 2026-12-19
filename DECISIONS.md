@@ -70,7 +70,7 @@ Background (src/server.js):
 - **Options considered**: Request count cap; raw token cap; float USD/INR; integer USD micro-dollars (`1 USD = 1,000,000 micro-dollars`).
 - **Picked**: Integer USD micro-dollars internally, converted to USD and INR (`USD_TO_INR` env var) only at serialization time.
 - **Why**: Request counts ignore prompt size (a 10-token ping and a 4,000-token essay cost wildly differently). Raw token caps ignore model pricing differences (a GPT-4o token costs ~50x a Llama 3.1 8B token). Floating-point dollars accumulate IEEE-754 rounding errors over thousands of micro-charges. Integer micro-dollars make cost accounting exact, and rounding `Math.ceil` ensures we don't systematically undercharge.
-- **Tradeoff accepted**: Static pricing table in `src/pricing.js` drifts whenever providers change prices; an unknown model falls back to a conservative default rate (`$0.50 / $1.50` per 1M tokens) rather than silently charging `$0`.
+- **Tradeoff accepted**: Static pricing table in `src/pricing.js` drifts whenever providers change prices; an unknown model falls back to a conservative default rate (`₹42 / ₹126` per 1M tokens at `USD_TO_INR=84`) rather than silently charging `₹0`.
 
 ### 4. Synchronous Usage Logging (Inside the Settlement Transaction)
 - **Options considered**: Fire-and-forget async queue/buffer; separate log writer worker; synchronous write in SQLite inside `settleSuccess` / `settleFailure`.
@@ -98,7 +98,7 @@ A caller cannot be the source of truth for its own spend cap for three fundament
 
 ## Concurrency: Two Requests on the Same Near-Exhausted Key
 
-If you do a naive read-check-call-write (`SELECT spent` → check → `fetch(provider)` → `UPDATE spent`), two simultaneous requests on a key with \$0.002 left and \$0.0015 per call will **both** read `spent = budget - 0.002`, **both** pass the check, **both** call the LLM, and overspend to \$0.003.
+If you do a naive read-check-call-write (`SELECT spent` → check → `fetch(provider)` → `UPDATE spent`), two simultaneous requests on a key with ₹0.168 left and ₹0.126 per call will **both** read `spent = budget - 0.168`, **both** pass the check, **both** call the LLM, and overspend to ₹0.252.
 
 **How I handled it (Two-Phase Reserve → Settle with `BEGIN IMMEDIATE`)**:
 - Before calling the provider, Phase 1 opens a synchronous SQLite `BEGIN IMMEDIATE` transaction (acquiring the write lock immediately, before reading). It checks `spent_micros + reserved_micros + reserveMicros <= budget_micros`, and if sufficient, adds `reserveMicros` to `reserved_micros` and commits — in microseconds, *before* the slow network call starts.
@@ -133,7 +133,7 @@ Configured via `PROVIDER_ORDER` (default: `groq,gemini`), with per-provider `Abo
 | `429` (rate limit) | **Immediate fallback** (no retry on same provider) | Retrying a rate-limited provider usually burns more time and gets another `429`. Better tail latency to shift to the healthy secondary immediately. |
 | `401` / `403` (bad provider key) | **Immediate fallback** (log server error, no retry) | Indicates a misconfigured/revoked server secret for one provider; retrying won't fix it, while a healthy secondary keeps callers working. |
 | `5xx` / timeout / network error | **Retry once**, then **fallback** | Handles brief blips without unnecessarily changing model/provider, while bounding worst-case latency. |
-| All providers exhausted | Return `504` (if all timed out) or `502`, release reservation, log failure at `$0` | Never charge callers for failed upstream calls, and never silently fake an LLM response. |
+| All providers exhausted | Return `504` (if all timed out) or `502`, release reservation, log failure at `₹0` | Never charge callers for failed upstream calls, and never silently fake an LLM response. |
 
 The **mock provider** is disabled by default (`ENABLE_MOCK_FALLBACK=false`) so production never pretends a fake echo string is a real LLM response.
 
@@ -187,11 +187,11 @@ Cross-provider fallback still works unchanged: if Groq fails after routing to `o
 
 ## The Decision I'm Least Confident About: Pre-Flight Worst-Case Reservation Using `max_tokens`
 
-**Argument for keeping it**: It is the only way to guarantee concurrent requests can't race past a hard budget without knowing output length in advance. Reserving the worst case across eligible fallback providers also ensures falling back from Groq (`$0.08/1M` out) to Gemini (`$0.40/1M` out) can't blow past the cap.
+**Argument for keeping it**: It is the only way to guarantee concurrent requests can't race past a hard budget without knowing output length in advance. It is simple, deterministic, and easy to explain. Reserving the worst case across eligible fallback providers also ensures falling back from Groq (`openai/gpt-oss-20b`, `₹30.24/1M` out) to Gemini (`gemini-2.5-flash`, `₹210/1M` out) can't silently blow past the cap. *(All ₹ values shown at `USD_TO_INR=84`; stored internally in integer USD micro-dollars.)*
 
-**Argument against it**: If a caller omits `max_tokens` (we default to `512`) or sets `max_tokens: 4096` for a request that actually outputs 40 tokens, we temporarily lock ~10–100x more budget than the request really consumes. On a key near its limit with high concurrency, that causes **false-positive `402` rejections** even when actual remaining balance would have covered the real calls. It also forces us to rely on a crude `chars / 4` tokenizer approximation rather than a real tokenizer like `tiktoken`.
+**Argument against it**: It over-blocks near the budget limit. In my live concurrency test on Fly.io (`node scripts/concurrency-live.js`), reserving `max_tokens: 512` at Gemini's fallback rate locked **`₹0.1079` per request**, while the 2 real Groq calls only cost **`₹0.0089` combined** (`~₹0.0045` each — ~24x lower than reserved). If a caller omits `max_tokens` or sends `max_tokens: 4096` for a short reply, a key with plenty of real headroom left can still get a **false-positive `402`**. It also relies on a crude `chars / 4` approximation instead of a real tokenizer.
 
-If I had to serve high-concurrency interactive traffic with tight caps, I'd either use a tighter rolling estimate (e.g., p95 output tokens per key/model) or allow a tiny soft overdraft buffer once per key.
+**What I'd do next**: Keep Reserve → Settle (so unused budget is always refunded on completion), but replace the blunt worst-case estimate with a tighter estimator — a real tokenizer for input plus a rolling per-key/model historical average (or p95) for output tokens, optionally paired with a tiny soft overdraft buffer once per key.
 
 ---
 
